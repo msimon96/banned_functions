@@ -230,6 +230,83 @@ class TestElfGotPlt:
         assert mod.bpflag == 1
 
 
+class TestElfGotPltDeletion:
+    """Test codeflag=2 path: ELF breakpoint deletion (previously uncovered lines 121-123)."""
+
+    def test_deletes_breakpoints_for_elf(self, fresh_module):
+        mod, mocks = fresh_module
+        idaapi = mocks["idaapi"]
+
+        xref_mock = MagicMock()
+        xref_mock.type = 3
+        mod.XrefsTo.return_value = [xref_mock]
+        mod.XrefTypeName.return_value = "Code_Near_Jump"
+        mod.DataRefsTo.return_value = [0x7000]
+
+        call_count = [0]
+        def code_refs_side_effect(addr, flag):
+            call_count[0] += 1
+            if call_count[0] == 1:
+                return [0x8000]  # PLT entry
+            else:
+                return [0x9000]  # Actual caller
+        mod.CodeRefsTo.side_effect = code_refs_side_effect
+        mod.check_bpt.return_value = 1  # Breakpoints already exist
+
+        mod.iatCallback(0x1000, "gets", 0)
+        idaapi.del_bpt.assert_called_with(0x9000)
+        idaapi.add_bpt.assert_not_called()
+
+    def test_elf_deletion_does_not_set_bpflag(self, fresh_module):
+        mod, mocks = fresh_module
+        idaapi = mocks["idaapi"]
+
+        xref_mock = MagicMock()
+        xref_mock.type = 3
+        mod.XrefsTo.return_value = [xref_mock]
+        mod.XrefTypeName.return_value = "Code_Near_Jump"
+        mod.DataRefsTo.return_value = [0x7000]
+
+        call_count = [0]
+        def code_refs_side_effect(addr, flag):
+            call_count[0] += 1
+            if call_count[0] == 1:
+                return [0x8000]
+            else:
+                return [0x9000, 0xA000]
+        mod.CodeRefsTo.side_effect = code_refs_side_effect
+        mod.check_bpt.return_value = 1
+
+        mod.iatCallback(0x1000, "gets", 0)
+        assert mod.bpflag == 0
+        assert idaapi.del_bpt.call_count == 2
+
+    def test_elf_mixed_add_and_delete(self, fresh_module):
+        """Some ELF call sites have BPs, some don't."""
+        mod, mocks = fresh_module
+        idaapi = mocks["idaapi"]
+
+        xref_mock = MagicMock()
+        xref_mock.type = 3
+        mod.XrefsTo.return_value = [xref_mock]
+        mod.XrefTypeName.return_value = "Code_Near_Jump"
+        mod.DataRefsTo.return_value = [0x7000]
+
+        call_count = [0]
+        def code_refs_side_effect(addr, flag):
+            call_count[0] += 1
+            if call_count[0] == 1:
+                return [0x8000]
+            else:
+                return [0x9000, 0xA000]
+        mod.CodeRefsTo.side_effect = code_refs_side_effect
+        mod.check_bpt.side_effect = [0, 1]  # First: no BP, second: has BP
+
+        mod.iatCallback(0x1000, "gets", 0)
+        idaapi.add_bpt.assert_called_once_with(0x9000, 0, mod.BPT_SOFT)
+        idaapi.del_bpt.assert_called_once_with(0xA000)
+
+
 class TestMultipleFunctions:
     """Test processing multiple banned functions in sequence."""
 

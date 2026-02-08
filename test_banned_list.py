@@ -1,5 +1,6 @@
 """Tests for the banned functions list data integrity."""
 import sys
+import pytest
 
 
 class TestBannedListIntegrity:
@@ -83,3 +84,93 @@ class TestBannedListIntegrity:
             "MmAllocateContiguousMemorySpecifyCache duplicate was fixed or changed; "
             "update this test and the expected count"
         )
+
+
+class TestBannedListCategories:
+    """Verify that each category of banned functions from MS SDL is represented."""
+
+    @pytest.mark.parametrize("func", [
+        "strcpy", "strcpyA", "strcpyW", "wcscpy", "lstrcpy",
+        "lstrcpyA", "lstrcpyW", "StrCpy", "StrCpyA", "StrCpyW",
+        "StrCpyN", "StrCpyNA", "StrCpyNW", "lstrcpyn", "lstrcpynA",
+        "lstrcpynW",
+    ])
+    def test_string_copy_functions(self, fresh_module, func):
+        mod, _ = fresh_module
+        assert func in mod.bannedList, f"String copy function {func!r} missing"
+
+    @pytest.mark.parametrize("func", [
+        "strcat", "strcatA", "strcatW", "wcscat", "lstrcat",
+        "lstrcatA", "lstrcatW", "StrCat", "StrCatA", "StrCatW",
+        "StrCatBuff", "StrCatBuffA", "StrCatBuffW", "StrCatChainW",
+        "StrCatN", "StrCatNA", "StrCatNW",
+    ])
+    def test_string_concat_functions(self, fresh_module, func):
+        mod, _ = fresh_module
+        assert func in mod.bannedList, f"String concat function {func!r} missing"
+
+    @pytest.mark.parametrize("func", [
+        "sprintf", "sprintfA", "sprintfW", "vsprintf", "vswprintf",
+        "swprintf", "nsprintf", "wsprintf", "wsprintfA", "wsprintfW",
+        "wnsprintf", "wnsprintfA", "wnsprintfW", "_snprintf",
+        "_snwprintf", "_stprintf", "vsnprintf",
+    ])
+    def test_format_string_functions(self, fresh_module, func):
+        mod, _ = fresh_module
+        assert func in mod.bannedList, f"Format string function {func!r} missing"
+
+    @pytest.mark.parametrize("func", [
+        "scanf", "sscanf", "wscanf", "snscanf", "snwscanf",
+        "_stscanf", "_tscanf", "_sntscanf",
+    ])
+    def test_input_parsing_functions(self, fresh_module, func):
+        mod, _ = fresh_module
+        assert func in mod.bannedList, f"Input parsing function {func!r} missing"
+
+    @pytest.mark.parametrize("func", [
+        "gets", "_getts", "_gettws", "_getws",
+    ])
+    def test_gets_family(self, fresh_module, func):
+        mod, _ = fresh_module
+        assert func in mod.bannedList, f"gets family function {func!r} missing"
+
+    @pytest.mark.parametrize("func", [
+        "_itoa", "_i64toa", "_i64tow", "_ui64toa", "_ui64tow", "_ultoa",
+    ])
+    def test_numeric_conversion_functions(self, fresh_module, func):
+        mod, _ = fresh_module
+        assert func in mod.bannedList, f"Numeric conversion function {func!r} missing"
+
+    @pytest.mark.parametrize("func", [
+        "CharToOemA", "CharToOemW", "CharToOemBuffA", "CharToOemBuffW",
+        "OemToCharA", "OemToCharW", "OemToCharBuffA", "OemToCharBuffW",
+    ])
+    def test_oem_conversion_functions(self, fresh_module, func):
+        mod, _ = fresh_module
+        assert func in mod.bannedList, f"OEM conversion function {func!r} missing"
+
+    @pytest.mark.parametrize("func", [
+        "_mbccpy", "_mbscpy", "_mbsnbcpy", "_mbsnbcat", "_mbsncat",
+        "_mbsncpy", "_mbstok",
+    ])
+    def test_multibyte_string_functions(self, fresh_module, func):
+        mod, _ = fresh_module
+        assert func in mod.bannedList, f"Multibyte string function {func!r} missing"
+
+    @pytest.mark.parametrize("func", [
+        "makepath", "_splitpath", "_tmakepath", "_tsplitpath",
+    ])
+    def test_path_functions(self, fresh_module, func):
+        mod, _ = fresh_module
+        assert func in mod.bannedList, f"Path function {func!r} missing"
+
+    @pytest.mark.parametrize("func", [
+        "ExAllocatePool", "ExAllocatePoolWithTag",
+        "ExAllocatePoolWithQuota", "ExAllocatePoolWithQuotaTag",
+        "ExAllocatePoolWithTagPriority", "MmMapIoSpace",
+        "MmAllocateContiguousMemorySpecifyCache",
+        "ExInitializeNPagedLookasideList",
+    ])
+    def test_kernel_memory_functions(self, fresh_module, func):
+        mod, _ = fresh_module
+        assert func in mod.bannedList, f"Kernel memory function {func!r} missing"

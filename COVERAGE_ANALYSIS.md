@@ -4,72 +4,62 @@
 
 The codebase had **zero tests** — no test files, no test framework, no CI/CD pipeline.
 
-## Coverage After Initial Test Suite
+## Final Coverage
 
 ```
 Name                  Stmts   Miss  Cover   Missing
 ---------------------------------------------------
-banned_functions.py      87      3    97%   122-123, 173
+banned_functions.py      87      1    99%   173
 ```
 
-**50 tests** across 4 test files, achieving **97% line coverage**.
+**166 tests** across 6 test files, achieving **99% line coverage**.
 
-### Uncovered Lines
+### Uncovered Line
 
-| Lines | Location | Reason |
-|-------|----------|--------|
-| 122-123 | `iatCallback` ELF branch, BP deletion path | The ELF `Code_Near_Jump` path with pre-existing breakpoints requires a two-level `CodeRefsTo` mock chain that is difficult to wire up with `side_effect` |
-| 173 | `if __name__ == '__main__'` | Module-level guard; tested implicitly by IDA Pro |
+| Line | Location | Reason |
+|------|----------|--------|
+| 173 | `if __name__ == '__main__'` | Module-level guard; only runs when script is executed directly in IDA Pro |
 
-## Areas for Further Test Improvement
+## What Was Added
 
-### 1. ELF Breakpoint Deletion (Priority: High)
+### Phase 1: Foundation (50 tests, 97% coverage)
 
-The ELF (`Code_Near_Jump`) path for *deleting* existing breakpoints (lines 121-123) is not covered. This mirrors the add-BP path that is covered, but with `check_bpt` returning > 0. A targeted test with careful `CodeRefsTo` side-effect chaining would close this gap.
+- Test infrastructure with IDAPython mocking (`conftest.py`)
+- Banned list data integrity tests
+- Unit tests for all three `iatCallback` binary paths
+- `ToggleBreakpoints` orchestration and output tests
+- Edge case tests for global state, xref types, case sensitivity
 
-### 2. Integration-Style End-to-End Tests (Priority: High)
+### Phase 2: Expanded Coverage (116 additional tests, 99% coverage)
 
-The current tests mock IDA APIs at the function level. An integration test that wires `ToggleBreakpoints` through a realistic `enum_import_names` callback flow — simulating IDA calling `iatCallback` for each import — would verify the full pipeline. This is the most impactful missing coverage since it tests the interaction between `ToggleBreakpoints` and `iatCallback`.
+| Area | Tests Added | What It Covers |
+|------|-------------|----------------|
+| ELF BP deletion | 3 | Previously uncovered lines 122-123 (delete, no-bpflag, mixed) |
+| Integration/E2E | 6 | Full `ToggleBreakpoints` -> `iatCallback` pipeline for all 3 binary types |
+| Double-toggle cycle | 1 | Add-then-delete lifecycle across two `ToggleBreakpoints` calls |
+| `loopflag` behavior | 2 | Multiple `Code_Near_Call` xrefs; no cross-function leakage |
+| Mixed xref types | 2 | `Code_Near_Call` blocking `Data_Read`; `Data_Read` + unknown |
+| Output formatting | 5 | Address `0x%08x` format, BP message format, ELF `=` vs `-` bug |
+| Parametrized categories | 95 | Every banned function verified by category (string copy, concat, format, etc.) |
+| `ToggleBreakpoints` edge cases | 2 | `codeflag=2` output branches for both bpflag states |
+| `__main__` guard | 1 | Verified guard exists and calls `ToggleBreakpoints()` |
 
-### 3. `loopflag` Behavior (Priority: Medium)
+## Bugs Found by Tests
 
-The `loopflag` variable in `iatCallback` prevents processing multiple `Code_Near_Call` xrefs for the same function. Tests should verify:
-- A function with multiple `Code_Near_Call` xrefs only processes the first one
-- `loopflag` doesn't leak across different function calls
-
-### 4. Multiple xref Types for a Single Function (Priority: Medium)
-
-A function could have xrefs of mixed types (e.g., both `Code_Near_Call` and `Data_Read`). The current tests only exercise one xref type per function. Tests should verify that `codeflag` guards correctly prevent double-processing when multiple xref types exist.
-
-### 5. Banned List Maintenance (Priority: Medium)
-
-The tests uncovered two data issues in `bannedList`:
-- **Duplicate entry**: `MmAllocateContiguousMemorySpecifyCache` appears twice (lines 68-69)
-- **Count mismatch**: README claims 121 functions but the list has 130 entries (129 unique)
-
-Additional tests could cross-reference the list against the official Microsoft SDL `banned.h` header to detect drift.
-
-### 6. Case-Sensitivity Regression Tests (Priority: Low)
-
-The script uses exact case-sensitive matching (`name in bannedList`). Windows APIs are typically case-insensitive, so a binary importing `STRCPY` would not be flagged. Tests document this behavior but a case-insensitive matching mode could be added and tested.
-
-### 7. Output Format Verification (Priority: Low)
-
-The current output tests check for key phrases ("Breakpoints added", etc.) but don't verify the exact format of address output (e.g., `0x%08x` formatting). Stricter output tests would catch formatting regressions.
-
-### 8. Global State Isolation (Priority: Low)
-
-The script relies on mutable global variables (`checked`, `bpflag`, `codeflag`) that are never reset between runs within the same IDA session. Tests should verify that running `ToggleBreakpoints()` twice in sequence correctly toggles breakpoints off, which requires the globals to accumulate state properly.
+1. **Duplicate entry**: `MmAllocateContiguousMemorySpecifyCache` appears twice in `bannedList` (lines 68-69)
+2. **Count mismatch**: README claims 121 banned functions but the list has 130 entries (129 unique)
+3. **Inconsistent output format**: ELF `Added BP` message uses `=` (line 128) instead of `-` used by all other paths
 
 ## Test File Inventory
 
 | File | Tests | Focus |
 |------|-------|-------|
 | `conftest.py` | — | IDA module mocking, `fresh_module` fixture |
-| `test_banned_list.py` | 10 | Data integrity of `bannedList` |
-| `test_iat_callback.py` | 20 | All three binary type paths in `iatCallback` |
-| `test_toggle_breakpoints.py` | 10 | `ToggleBreakpoints` orchestration and output |
-| `test_edge_cases.py` | 10 | State management, xref types, case sensitivity |
+| `test_banned_list.py` | 105 | Data integrity + parametrized category verification |
+| `test_iat_callback.py` | 23 | All three binary paths + ELF deletion in `iatCallback` |
+| `test_toggle_breakpoints.py` | 14 | `ToggleBreakpoints` orchestration, output, and `__main__` |
+| `test_edge_cases.py` | 18 | State, xrefs, loopflag, mixed types, output formatting |
+| `test_integration.py` | 6 | End-to-end pipeline for PE/COFF and ELF binaries |
 
 ## Running Tests
 
@@ -79,4 +69,8 @@ python -m pytest -v
 
 # Run with coverage
 python -m pytest --cov=banned_functions --cov-report=term-missing
+
+# Run a specific category
+python -m pytest test_integration.py -v
+python -m pytest test_banned_list.py::TestBannedListCategories -v
 ```
